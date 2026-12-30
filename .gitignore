@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# 运行时数据与模型权重（体积大，不入库）
+data/
+models/*.onnx
+
+# 前端/测试依赖
+node_modules/
+
+# macOS 构建产物（由 macos/scripts/make_app.sh 重新生成）
+macos/.build/
+macos/build/
+macos/release/
+macos/scripts/AppIcon.iconset/
+macos/scripts/AppIcon.icns
+macos/scripts/AppIcon_1024.png
+
+# 系统文件
+.DS_Store
+*.log

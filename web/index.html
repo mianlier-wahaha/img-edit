@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图改匠 · 本地改图</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a73e8'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E字%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">图改匠<span class="ver">P1</span></div>
+  <div class="actions">
+    <button id="btn-open" class="primary">选择图片</button>
+    <input id="file" type="file" accept="image/*" hidden>
+    <button id="btn-ocr" disabled>识别文字</button>
+    <!-- 0.2.6「一键替换所有识别字体」已暂停（按钮隐藏，replaceAllFonts 与 /api/font_match_all 代码保留待恢复）
+    <button id="btn-fontall" title="把所有已生成的文字统一替换为各自识别出的最相近字体与等效字号">一键替换所有识别字体</button>
+    -->
+    <button id="btn-region" title="在画布上拖框，选定字体与字号后统一替换框内全部识别文字的字体与字号">框选替换</button>
+    <button id="btn-undo" disabled title="撤销 ⌘Z">撤销</button>
+    <button id="btn-redo" disabled title="重做 ⇧⌘Z">重做</button>
+    <button id="btn-reset" disabled>重置</button>
+    <button id="btn-export" disabled>导出 PNG</button>
+  </div>
+  <div class="opts">
+    <label for="opt-method">擦除方式
+      <select id="opt-method" title="背景修复算法">
+        <option value="auto">自动（均匀→纯色，复杂→Telea）</option>
+        <option value="solid">纯色填充</option>
+        <option value="telea">Telea 修复</option>
+        <option value="migan">MI-GAN AI 修复</option>
+      </select>
+    </label>
+  </div>
+  <div id="status" class="status">选一张图片开始</div>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="canvas-wrap">
+      <canvas id="c"></canvas>
+    </div>
+    <div id="empty-tip">
+      <div class="empty-box">
+        <div class="empty-icon">🖼</div>
+        <p>把图片拖到这里，或点左上角「选择图片」</p>
+        <p class="dim">图片只存在本机 <code>data/sessions/</code>，不上传外网</p>
+      </div>
+    </div>
+  </section>
+
+  <aside id="panel">
+    <div id="panel-region" hidden>
+      <h3>框选统一替换</h3>
+      <p id="r-info" class="note" style="margin-top:0">未框选</p>
+      <p id="r-msg" class="r-msg" hidden></p>
+      <div class="field-row">
+        <div class="field">
+          <label for="r-font">目标字体</label>
+          <select id="r-font"><option value="">请选择字体</option></select>
+        </div>
+        <div class="field narrow">
+          <label for="r-weight">字重</label>
+          <select id="r-weight">
+            <option value="300">细 300</option>
+            <option value="400" selected>常规 400</option>
+            <option value="500">中 500</option>
+            <option value="600">半粗 600</option>
+            <option value="700">粗 700</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="r-size">目标字号 px</label>
+          <input id="r-size" type="number" step="0.5" min="4" placeholder="如 24">
+        </div>
+      </div>
+      <div class="btns">
+        <button id="btn-apply-region" class="primary" type="button">应用到框内文字</button>
+        <button id="btn-clear-region" type="button">清除框选</button>
+      </div>
+      <p class="note">只改框内识别文字的字体与字号（墨迹左缘与垂直中心保持不动）；未点开的识别词会先擦除原字再按新字体生成；文字内容、颜色及其它区域背景不变。</p>
+    </div>
+
+    <div id="panel-empty">
+      <h3>用法</h3>
+      <ol>
+        <li>选一张带文字的图片（截图 / 文档 / 海报）</li>
+        <li>点「识别文字」，画布上出现黄色文字框</li>
+        <li>点一个框 → 旧字被擦掉，自动识别原字体与原字号（按墨迹框）；置信度低时会保留默认字体并给出提示</li>
+        <li>在右侧改文字、字体、字号、颜色；「识别原字体」展开候选并标注块共识 / 单点与相似度分数</li>
+        <li>重选已生成的文字，未手动改过字体会自动重算一次；手动改过则锁定不动</li>
+        <li>「框选替换」→ 在画布上拖框 → 选一个字体 + 填一个字号 →「应用到框内文字」：框内所有识别文字统一换成该字体字号（未点开的词会先擦原字再生成）</li>
+        <li>「导出 PNG」按原图分辨率保存</li>
+      </ol>
+      <p class="note">P1：撤销/重做 · 笔画级擦除 · MI-GAN 修复 · 本地字体识别 · 系统字体枚举 · 多行 / 角度 / 描边</p>
+      <p class="note">全部在本机完成，不联网、不积分。</p>
+    </div>
+
+    <div id="panel-edit" hidden>
+      <div class="field">
+        <label>原文</label>
+        <div id="f-old" class="ro"></div>
+      </div>
+      <div class="field">
+        <label for="f-text">新文字（可换行）</label>
+        <textarea id="f-text" rows="2" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-font">字体</label>
+          <select id="f-font"></select>
+        </div>
+        <div class="field narrow">
+          <label for="f-weight">字重</label>
+          <select id="f-weight">
+            <option value="300">细 300</option>
+            <option value="400">常规 400</option>
+            <option value="500">中 500</option>
+            <option value="600">半粗 600</option>
+            <option value="700">粗 700</option>
+          </select>
+        </div>
+      </div>
+      <button id="btn-fontmatch" class="small" type="button">识别原字体（本机字形比对）</button>
+      <div id="font-cands" class="cands" hidden></div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-size">字号 px</label>
+          <input id="f-size" type="number" step="0.5" min="4">
+        </div>
+        <div class="field narrow">
+          <label for="f-color">颜色</label>
+          <input id="f-color" type="color">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-spacing">字距 px</label>
+          <input id="f-spacing" type="number" step="0.5">
+        </div>
+        <div class="field">
+          <label for="f-scalex">横缩放</label>
+          <input id="f-scalex" type="number" step="0.01" min="0.3" max="3">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-angle">角度 °</label>
+          <input id="f-angle" type="number" step="0.5" value="0">
+        </div>
+        <div class="field">
+          <label for="f-stroke">描边 px</label>
+          <input id="f-stroke" type="number" step="0.5" min="0" value="0">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-x">X（原图像素）</label>
+          <input id="f-x" type="number" step="0.5">
+        </div>
+        <div class="field">
+          <label for="f-y">Y（原图像素）</label>
+          <input id="f-y" type="number" step="0.5">
+        </div>
+      </div>
+      <div class="btns">
+        <button id="btn-fit">适配原框</button>
+        <button id="btn-del" class="danger">删除该文字</button>
+      </div>
+      <p class="note">改完点画布空白处结束。可直接拖动文字微调位置。</p>
+    </div>
+  </aside>
+</main>
+
+<script src="/vendor/fabric.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
